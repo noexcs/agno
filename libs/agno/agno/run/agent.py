@@ -2,7 +2,7 @@ from copy import copy
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from time import time
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Union, get_args
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Optional, Sequence, Union, get_args
 
 from pydantic import BaseModel, Field
 from pydantic_core import to_json
@@ -566,6 +566,43 @@ class CustomEvent(BaseAgentRunEvent):
             setattr(self, key, value)
 
 
+@dataclass
+class SubagentSpawnedEvent(BaseAgentRunEvent):
+    """Emitted when a subagent is spawned by the Main Agent."""
+
+    event: str = "SubagentSpawned"
+    name: str = ""
+    member: Optional[str] = None
+    sub_session_id: str = ""
+    parent_session_id: str = ""
+
+
+@dataclass
+class SubagentMessageEvent(BaseAgentRunEvent):
+    """Emitted when a steer/followup message crosses between Main Agent and a Subagent."""
+
+    event: str = "SubagentMessage"
+    name: str = ""
+    direction: Literal["main_to_sub", "sub_to_main"] = "sub_to_main"
+    mode: Literal["steer", "followup"] = "followup"
+    message: str = ""
+    expect_reply: bool = False
+    parent_session_id: str = ""
+
+
+@dataclass
+class SubagentStoppedEvent(BaseAgentRunEvent):
+    """Emitted when a subagent transitions to `stopped` or `failed`."""
+
+    event: str = "SubagentStopped"
+    name: str = ""
+    member: Optional[str] = None
+    status: Literal["running", "stopped", "failed"] = "stopped"
+    final_output: Optional[str] = None
+    error: Optional[str] = None
+    parent_session_id: str = ""
+
+
 RunOutputEvent = Union[
     RunStartedEvent,
     RunContentEvent,
@@ -605,6 +642,9 @@ RunOutputEvent = Union[
     FollowupsStartedEvent,
     FollowupsCompletedEvent,
     CustomEvent,
+    SubagentSpawnedEvent,
+    SubagentMessageEvent,
+    SubagentStoppedEvent,
 ]
 
 # Cached union members for isinstance checks: rebuilding
@@ -653,6 +693,9 @@ RUN_EVENT_TYPE_REGISTRY = {
     RunEvent.followups_started.value: FollowupsStartedEvent,
     RunEvent.followups_completed.value: FollowupsCompletedEvent,
     RunEvent.custom_event.value: CustomEvent,
+    "SubagentSpawned": SubagentSpawnedEvent,
+    "SubagentMessage": SubagentMessageEvent,
+    "SubagentStopped": SubagentStoppedEvent,
 }
 
 

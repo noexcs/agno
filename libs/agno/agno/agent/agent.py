@@ -48,6 +48,7 @@ if TYPE_CHECKING:
     from agno.compaction.types import CompactionResult
     from agno.fs import FileSystem
     from agno.learn.machine import LearningMachine
+    from agno.subagents.config import SubagentConfig
     from agno.tools.component import ComponentTool
 
 from agno.media import Audio, File, Image, Video
@@ -209,6 +210,10 @@ class Agent:
 
     # A function that acts as middleware and is called around tool calls.
     tool_hooks: Optional[List[Callable]] = None
+
+    # Subagent orchestration: True, a list of member Agent templates, or a SubagentConfig.
+    # Normalized to a SubagentConfig on init when subagents are enabled.
+    subagents: Optional[Any] = None
 
     # --- Agent Hooks ---
     # Functions called right after agent-session is loaded, before processing starts
@@ -471,6 +476,7 @@ class Agent:
         tool_call_limit: Optional[int] = None,
         tool_choice: Optional[Union[str, Dict[str, Any]]] = None,
         tool_hooks: Optional[List[Callable]] = None,
+        subagents: Optional[Union[bool, Sequence[Any], "SubagentConfig"]] = None,
         pre_hooks: Optional[List[Union[Callable[..., Any], BaseGuardrail, BaseEval]]] = None,
         post_hooks: Optional[List[Union[Callable[..., Any], BaseGuardrail, BaseEval]]] = None,
         reasoning_model: Optional[Union[Model, str]] = None,
@@ -759,6 +765,13 @@ class Agent:
         _init.get_models(self)
         disable_compaction_without_records(self)
 
+        # Subagent orchestration is opt-in: subagents=None/False leaves every existing behavior unchanged.
+        self.subagent_manager: Optional[Any] = None
+        if subagents is not None and subagents is not False:
+            from agno.subagents.integration import attach_subagents
+
+            attach_subagents(self, subagents)
+
     # ---------------------------------------------------------------
     # Properties
     # ---------------------------------------------------------------
@@ -920,11 +933,21 @@ class Agent:
 
     @staticmethod
     def cancel_run(run_id: str) -> bool:
-        return _run.cancel_run(run_id)
+        cancelled = _run.cancel_run(run_id)
+        if cancelled:
+            from agno.subagents.manager import cascade_stop_for_run
+
+            cascade_stop_for_run(run_id)
+        return cancelled
 
     @staticmethod
     async def acancel_run(run_id: str) -> bool:
-        return await _run.acancel_run(run_id)
+        cancelled = await _run.acancel_run(run_id)
+        if cancelled:
+            from agno.subagents.manager import acascade_stop_for_run
+
+            await acascade_stop_for_run(run_id)
+        return cancelled
 
     # ---------------------------------------------------------------
     # Session forking — copy a session into a new independent session

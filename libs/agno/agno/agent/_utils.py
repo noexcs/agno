@@ -192,6 +192,11 @@ def deep_copy_field(agent: Agent, field_name: str, field_value: Any) -> Any:
     if field_name == "context":
         return field_value
 
+    # The subagent config carries the shared runtime (bus, registries, background tasks);
+    # copies reuse the same manager so state is visible across requests and control-plane calls.
+    if field_name == "subagents":
+        return field_value
+
     # For tools, return callable factories by reference; share MCP tools but copy others
     if field_name == "tools" and field_value is not None:
         from agno.tools import Toolkit
